@@ -16,6 +16,179 @@ function cleanText(value = "") {
     .replace(/\u00A0/g, " ");
 }
 
+function MonthlyRevenueChart({ analytics }) {
+  const monthlyData = (Array.isArray(analytics?.monthly_trend)
+    ? analytics.monthly_trend
+    : [])
+    .map((item) => {
+      const monthMatch = typeof item?.month === "string"
+        ? item.month.match(/^(\d{4})-(0[1-9]|1[0-2])(?:$|[-T ])/)
+        : null;
+      const revenue = typeof item?.revenue === "number"
+        ? item.revenue
+        : typeof item?.revenue === "string" && item.revenue.trim()
+          ? Number(item.revenue)
+          : NaN;
+
+      if (!monthMatch || monthMatch[1] !== "2026" || !Number.isFinite(revenue)) {
+        return null;
+      }
+
+      return {
+        month: `${monthMatch[1]}-${monthMatch[2]}`,
+        monthNumber: Number(monthMatch[2]),
+        revenue,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.monthNumber - b.monthNumber);
+
+  const extrema = analytics?.monthly_extrema || {};
+  const highestMonth = typeof extrema.maximum?.month === "string"
+    ? extrema.maximum.month.slice(0, 7)
+    : null;
+  const lowestMonth = typeof extrema.minimum?.month === "string"
+    ? extrema.minimum.month.slice(0, 7)
+    : null;
+  const minimumRevenue = Math.min(0, ...monthlyData.map((item) => item.revenue));
+  const maximumRevenue = Math.max(0, ...monthlyData.map((item) => item.revenue));
+  const range = maximumRevenue - minimumRevenue;
+  const padding = range > 0 ? range * 0.12 : 1;
+  const axisMinimum = minimumRevenue < 0 ? minimumRevenue - padding : 0;
+  const axisMaximum = maximumRevenue > 0 ? maximumRevenue + padding : 1;
+  const axisRange = axisMaximum - axisMinimum;
+  const zeroPosition = ((0 - axisMinimum) / axisRange) * 100;
+  const ticks = Array.from(
+    { length: 5 },
+    (_, index) => axisMaximum - (axisRange * index) / 4
+  );
+  const compactNumber = new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
+  const fullNumber = new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 2,
+  });
+  const monthFormatter = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    timeZone: "UTC",
+  });
+  const shortMonthFormatter = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+
+  return (
+    <div className="monthly-chart">
+      <div className="monthly-chart-heading">
+        <div>
+          <h3>Monthly Sales Revenue — 2026</h3>
+          <p>Revenue (units)</p>
+        </div>
+        <div className="monthly-chart-legend" aria-label="Chart legend">
+          <span><i className="monthly-chart-swatch" />Revenue</span>
+          {monthlyData.some((item) => item.month === highestMonth) && (
+            <span><i className="monthly-chart-swatch is-high" />Highest</span>
+          )}
+          {monthlyData.some((item) => item.month === lowestMonth) && (
+            <span><i className="monthly-chart-swatch is-low" />Lowest</span>
+          )}
+        </div>
+      </div>
+
+      {monthlyData.length ? (
+        <div className="monthly-chart-layout">
+          <span className="monthly-chart-axis-title">Revenue</span>
+          <div className="monthly-chart-y-axis" aria-hidden="true">
+            {ticks.map((tick, index) => (
+              <span key={index}>{compactNumber.format(tick)}</span>
+            ))}
+          </div>
+          <div className="monthly-chart-main">
+            <div className="monthly-chart-plot">
+              <div className="monthly-chart-grid" aria-hidden="true">
+                {ticks.map((tick, index) => (
+                  <span key={index} style={{ top: `${index * 25}%` }} />
+                ))}
+              </div>
+              <div
+                className="monthly-chart-columns"
+                style={{
+                  gridTemplateColumns: `repeat(${monthlyData.length}, minmax(0, 1fr))`,
+                }}
+                role="img"
+                aria-label={`Monthly revenue for 2026: ${monthlyData
+                  .map((item) => `${item.month}, ${fullNumber.format(item.revenue)} revenue units`)
+                  .join("; ")}`}
+              >
+                {monthlyData.map((item) => {
+                  const valuePosition =
+                    ((item.revenue - axisMinimum) / axisRange) * 100;
+                  const barBottom = Math.min(valuePosition, zeroPosition);
+                  const barHeight = Math.abs(valuePosition - zeroPosition);
+                  const isHighest = item.month === highestMonth;
+                  const isLowest = item.month === lowestMonth;
+                  const monthDate = new Date(Date.UTC(2026, item.monthNumber - 1, 1));
+                  const monthName = monthFormatter.format(monthDate);
+                  const monthShort = shortMonthFormatter.format(monthDate);
+                  const labelPosition = item.revenue < 0
+                    ? zeroPosition
+                    : valuePosition;
+
+                  return (
+                    <div
+                      className={`monthly-chart-column${isHighest ? " is-high" : ""}${isLowest ? " is-low" : ""}`}
+                      key={item.month}
+                    >
+                      <span
+                        className="monthly-chart-value"
+                        style={{ bottom: `calc(${labelPosition}% + 5px)` }}
+                        title={`${monthName} 2026: ${fullNumber.format(item.revenue)} revenue units`}
+                      >
+                        {compactNumber.format(item.revenue)}
+                      </span>
+                      <span
+                        className="monthly-chart-bar"
+                        style={{
+                          bottom: `${barBottom}%`,
+                          height: `${barHeight}%`,
+                        }}
+                        title={`${monthName} 2026: ${fullNumber.format(item.revenue)} revenue units`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              className="monthly-chart-months"
+              style={{
+                gridTemplateColumns: `repeat(${monthlyData.length}, minmax(0, 1fr))`,
+              }}
+            >
+              {monthlyData.map((item) => {
+                const monthDate = new Date(Date.UTC(2026, item.monthNumber - 1, 1));
+                const monthName = monthFormatter.format(monthDate);
+
+                return (
+                  <span className="monthly-chart-month" key={item.month} title={`${monthName} 2026`}>
+                    {shortMonthFormatter.format(monthDate)}
+                  </span>
+                );
+              })}
+            </div>
+            <span className="monthly-chart-x-axis-title">Month</span>
+          </div>
+        </div>
+      ) : (
+        <p className="monthly-chart-empty">
+          No monthly revenue data available for 2026.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [q, setQ] = useState("");
   const [data, setData] = useState(null);
@@ -178,6 +351,7 @@ export default function App() {
           {data.analytics && (
             <section>
               <h2>Analytics output</h2>
+              <MonthlyRevenueChart analytics={data.analytics} />
               <pre>{JSON.stringify(data.analytics, null, 2)}</pre>
             </section>
           )}
